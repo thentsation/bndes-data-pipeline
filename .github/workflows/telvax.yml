@@ -26,6 +26,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Telvax from develop
         run: cargo install --locked --git https://github.com/telvax/telvax --branch develop telvax_cli telvax_pkg
+      # The packages are published to the registry after Telvax 1.0.0 (telvax/telvax#390); until then a registry is
+      # made here from their repositories.
+      - name: A registry with aws
+        run: |
+          for p in aws; do
+            git clone -q --depth 1 https://github.com/telvax/$p "$RUNNER_TEMP/$p"
+            (cd "$RUNNER_TEMP/$p" && tvpm publish --registry "$RUNNER_TEMP/registry")
+          done
+          echo "TVPM_REGISTRY=$RUNNER_TEMP/registry" >> "$GITHUB_ENV"
       - name: Check, format and tests
         run: |
           tvpm install
