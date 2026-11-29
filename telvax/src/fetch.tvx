@@ -3,6 +3,11 @@
 
 let BASE_URL = "https://dadosabertos.bndes.gov.br/api/3/action"
 
+# The API: BNDES_API_URL when it is set (a local stand-in, for the benchmarks), else the open-data API of BNDES.
+fn base_url() -> Text:
+    let v = std.env.get("BNDES_API_URL").unwrap_or("")
+    BASE_URL if v.is_empty() else v
+
 type Resource:
     name: Text?
     id: Text?
@@ -64,7 +69,7 @@ fn get_json(url: Text) -> Result[Text, Text]:
     resp.text()
 
 fn search_url(rid: Text, fields: Text) -> Text:
-    let base = f"{BASE_URL}/datastore_search?resource_id={rid}&limit=50000"
+    let base = f"{base_url()}/datastore_search?resource_id={rid}&limit=50000"
     base if fields.is_empty() else base + "&fields=" + fields
 
 # The values of one numeric column. JSON numbers are read as whole numbers first: when they all are, and none is
@@ -87,7 +92,7 @@ fn column(rid: Text, name: Text) -> Result[Column, Text]:
 fn fetch_resources_by_year(year: Int, dataset_id: Text) -> Result[List[Fetched], Text]:
     let str_year = f"{year}"
     print(f"Fetching metadata for dataset: {dataset_id}")
-    let pkg: PackageShow = std.json.parse(get_json(f"{BASE_URL}/package_show?id={dataset_id}")?)?
+    let pkg: PackageShow = std.json.parse(get_json(f"{base_url()}/package_show?id={dataset_id}")?)?
     let resources = pkg.result.map(r => r.resources).unwrap_or([])
     var out: List[Fetched] = []
     for resource in resources:
