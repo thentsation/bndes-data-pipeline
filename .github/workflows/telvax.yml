@@ -47,8 +47,12 @@ jobs:
       - name: The same Parquet as the Python job, for 2023
         env:
           AWS_DEFAULT_REGION: us-east-1
+          # The answers of the API for 2023 (tests/ckan), for both jobs: the API refuses CI runners at times.
+          BNDES_API_URL: http://127.0.0.1:8099/api/3/action
         run: |
-          LOCAL_OUTPUT_DIR=$RUNNER_TEMP/py python -c "import sys; sys.path.insert(0, '..'); from src.app import lambda_handler; assert lambda_handler({'year': 2023}, None)['statusCode'] == 200"
+          python tests/ckan_standin.py tests/ckan 8099 &
+          for i in $(seq 1 30); do curl -fs "$BNDES_API_URL/package_show?id=balanco-patrimonial" >/dev/null && break; sleep 1; done
+          LOCAL_OUTPUT_DIR=$RUNNER_TEMP/py python -c "import os, sys; sys.path.insert(0, '..'); import src.fetch_data as f; f.BASE_URL = os.environ['BNDES_API_URL']; from src.app import lambda_handler; assert lambda_handler({'year': 2023}, None)['statusCode'] == 200"
           LOCAL_OUTPUT_DIR=$RUNNER_TEMP/tv tvpm run main --year 2023
           python compare_parquet.py $(find $RUNNER_TEMP/py -name '*.parquet') $(find $RUNNER_TEMP/tv -name '*.parquet')
       - name: The upload to S3, against MinIO
@@ -62,5 +66,5 @@ jobs:
           docker run -d -p 9000:9000 -e MINIO_ROOT_USER=bndeskey -e MINIO_ROOT_PASSWORD=bndessecret minio/minio server /data
           for i in $(seq 1 30); do curl -fs http://localhost:9000/minio/health/live && break; sleep 1; done
           python -c "import boto3; boto3.client('s3').create_bucket(Bucket='bndes')"
-          S3_BUCKET_NAME=bndes tvpm run main --year 2023
+          BNDES_API_URL=http://127.0.0.1:8099/api/3/action S3_BUCKET_NAME=bndes tvpm run main --year 2023
           python -c "import boto3; keys = [o['Key'] for o in boto3.client('s3').list_objects_v2(Bucket='bndes')['Contents']]; assert keys[0].endswith('balanco_patrimonial_2023_consolidado.parquet'), keys"
